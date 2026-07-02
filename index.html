@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ตาชั่งคาดหวัง — เครื่องมือวางแผนปริมาณสินค้าด้วยค่าคาดหวัง</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700&family=Sarabun:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{
+  --navy:#16233F; --navy-light:#22345c; --navy-deeper:#0e1830;
+  --jade:#2F6F5E; --jade-light:#3f8d77; --jade-pale:#e4efe9;
+  --marigold:#E8A33D; --marigold-dark:#c07f1f; --marigold-pale:#fbeed7;
+  --chili:#C1432E; --chili-pale:#f7e2dd;
+  --ivory:#FBF7EE; --paper:#FFFDF8; --ink:#22252B; --ink-soft:#666b76; --line:#e4ddcc;
+}
+*{box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  margin:0; background:var(--ivory); color:var(--ink);
+  font-family:'Sarabun',sans-serif; font-size:16px; line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4,.display{font-family:'Kanit',sans-serif;}
+.mono{font-family:'IBM Plex Mono',monospace;}
+a{color:inherit;}
+button{font-family:inherit; cursor:pointer;}
+
+/* ---------- Navbar ---------- */
+.navbar{
+  position:sticky; top:0; z-index:100;
+  background:var(--navy); border-bottom:3px solid var(--marigold);
+  display:flex; align-items:center; gap:6px;
+  padding:10px 18px; overflow-x:auto;
+}
+
+.brand{
+  color:var(--marigold); font-family:'Kanit',sans-serif; font-weight:700;
+  font-size:1.05rem; white-space:nowrap; margin-right:14px; letter-spacing:.3px;
+  display:flex; align-items:center; gap:8px;
+}
+.brand-mark{width:22px; height:22px; flex:none;}
+.tabs{display:flex; gap:6px; flex-wrap:nowrap;}
+.tab{
+  position:relative; background:transparent; border:1px solid transparent;
+  color:#cfd6e6; padding:8px 14px 8px 20px; border-radius:3px 14px 14px 3px;
+  font-size:.88rem; font-weight:500; white-space:nowrap;
+  transition:background .15s, color .15s, border-color .15s;
+}
+.tab::before{
+  content:''; position:absolute; left:8px; top:50%; transform:translateY(-50%);
+  width:5px; height:5px; border-radius:50%; background:#5c6787;
+  transition:background .15s;
+}
+.tab:hover{background:var(--navy-light); color:#fff;}
+.tab.active{background:var(--marigold); color:var(--navy-deeper); font-weight:600;}
+.tab.active::before{background:var(--navy-deeper);}
+
+/* ---------- Layout helpers ---------- */
+.page{display:none; animation:fadeIn .35s ease;}
+.page.active{display:block;}
+@keyframes fadeIn{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);}}
+.wrap{max-width:1100px; margin:0 auto; padding:40px 22px 80px;}
+.section-eyebrow{
+  font-family:'IBM Plex Mono',monospace; text-transform:uppercase; letter-spacing:.14em;
+  font-size:.72rem; color:var(--jade); font-weight:600; margin-bottom:8px;
+}
+.section-title{font-size:1.9rem; font-weight:600; margin:0 0 6px;}
+.section-sub{color:var(--ink-soft); margin:0 0 30px; max-width:640px;}
+.card{
+  background:var(--paper); border:1px solid var(--line); border-radius:10px;
+  padding:22px 24px; box-shadow:0 1px 2px rgba(22,35,63,.04);
+}
+.grid{display:grid; gap:18px;}
+.grid-2{grid-template-columns:1fr 1fr;}
+.grid-3{grid-template-columns:repeat(3,1fr);}
+.grid-4{grid-template-columns:repeat(4,1fr);}
+@media (max-width:820px){.grid-2,.grid-3,.grid-4{grid-template-columns:1fr;}}
+
+/* ---------- Hero ---------- */
+.hero{
+  background:radial-gradient(120% 140% at 15% 0%, var(--navy-light) 0%, var(--navy) 45%, var(--navy-deeper) 100%);
+  color:#f3f2ec; padding:70px 22px 60px; position:relative; overflow:hidden;
+}
+.hero .wrap{padding-top:0; padding-bottom:0; display:grid; grid-template-columns:1.1fr .9fr; gap:40px; align-items:center;}
+@media (max-width:820px){.hero .wrap{grid-template-columns:1fr;}}
+.hero-eyebrow{font-family:'IBM Plex Mono',monospace; color:var(--marigold); letter-spacing:.16em; text-transform:uppercase; font-size:.78rem; margin-bottom:14px;}
+.hero h1{font-size:2.6rem; line-height:1.18; margin:0 0 16px; font-weight:700;}
+.hero p{color:#c7cde0; font-size:1.05rem; max-width:520px; margin:0 0 26px;}
+.btn{
+  display:inline-flex; align-items:center; gap:8px; border:none; border-radius:8px;
+  padding:13px 22px; font-weight:600; font-size:.95rem; transition:transform .15s, box-shadow .15s;
+}
+.btn:active{transform:translateY(1px);}
+.btn-primary{background:var(--marigold); color:var(--navy-deeper); box-shadow:0 4px 0 var(--marigold-dark);}
+.btn-primary:hover{box-shadow:0 6px 0 var(--marigold-dark); transform:translateY(-2px);}
+.btn-ghost{background:transparent; color:#f3f2ec; border:1px solid #4a577c;}
+.btn-ghost:hover{border-color:var(--marigold); color:var(--marigold);}
+.btn-jade{background:var(--jade); color:#fff; box-shadow:0 4px 0 #234f43;}
+.btn-jade:hover{box-shadow:0 6px 0 #234f43; transform:translateY(-2px);}
+.btn-sm{padding:8px 14px; font-size:.82rem; border-radius:6px;}
+
+.scale-wrap{display:flex; justify-content:center;}
+
+/* how it works steps */
+.steps{counter-reset:step; margin-top:8px;}
+.step{
+  display:grid; grid-template-columns:56px 1fr; gap:16px; padding:18px 0;
+  border-bottom:1px dashed var(--line);
+}
+.step:last-child{border-bottom:none;}
+.step-num{
+  counter-increment:step; font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--jade);
+  display:flex; align-items:center; justify-content:center; font-size:1.1rem;
+  border:1.5px solid var(--jade); border-radius:50%; height:44px; width:44px;
+}
+.step-num::before{content: counter(step, decimal-leading-zero);}
+.step h4{margin:2px 0 4px; font-size:1.02rem;}
+.step p{margin:0; color:var(--ink-soft); font-size:.93rem;}
+
+/* ---------- Price tag stat chip (signature element) ---------- */
+.tag{
+  position:relative; background:var(--navy); color:#f3f2ec; padding:16px 20px 16px 26px;
+  clip-path:polygon(14px 0,100% 0,100% 100%,14px 100%,0 50%);
+  min-width:150px;
+}
+.tag::after{
+  content:''; position:absolute; left:6px; top:50%; transform:translateY(-50%);
+  width:6px; height:6px; border-radius:50%; background:var(--marigold);
+}
+.tag .tag-label{font-family:'IBM Plex Mono',monospace; font-size:.68rem; text-transform:uppercase; letter-spacing:.1em; color:#9fb0d1;}
+.tag .tag-value{font-family:'Kanit',sans-serif; font-size:1.5rem; font-weight:700; margin-top:2px;}
+.tag.jade{background:var(--jade);}
+.tag.marigold{background:var(--marigold); color:var(--navy-deeper);}
+.tag.marigold .tag-label{color:#8a5c10;}
+.tag.chili{background:var(--chili);}
+.tag-row{display:flex; flex-wrap:wrap; gap:14px;}
+
+/* ---------- Forms & tables ---------- */
+label{display:block; font-size:.82rem; font-weight:600; color:var(--ink-soft); margin-bottom:6px;}
+input[type=text], input[type=number], input[type=date], select, textarea{
+  width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:6px;
+  background:#fff; font-family:'Sarabun',sans-serif; font-size:.95rem; color:var(--ink);
+}
+input:focus, select:focus, textarea:focus{outline:2px solid var(--jade); outline-offset:1px;}
+.field{margin-bottom:16px;}
+.form-actions{display:flex; gap:10px; margin-top:6px; flex-wrap:wrap;}
+
+table{width:100%; border-collapse:collapse; font-size:.88rem;}
+th,td{padding:9px 10px; text-align:center; border-bottom:1px solid var(--line);}
+th{font-family:'IBM Plex Mono',monospace; font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-soft); background:var(--jade-pale); font-weight:600;}
+td.num{font-family:'IBM Plex Mono',monospace;}
+tr.best td{background:var(--marigold-pale); font-weight:600;}
+.table-wrap{overflow-x:auto; border:1px solid var(--line); border-radius:8px;}
+.pos{color:var(--jade); font-weight:600;}
+.neg{color:var(--chili); font-weight:600;}
+.empty{color:var(--ink-soft); font-style:italic; padding:26px 0; text-align:center;}
+.pill{display:inline-block; padding:3px 10px; border-radius:20px; font-size:.75rem; font-weight:600; background:var(--jade-pale); color:var(--jade);}
+.small-note{font-size:.8rem; color:var(--ink-soft); margin-top:8px;}
+.icon-btn{background:none; border:none; color:var(--chili); font-size:.85rem; text-decoration:underline;}
+
+select#simProduct, select.select-product{max-width:320px;}
+
+.chart-box{position:relative; height:280px;}
+.formula-box{
+  background:var(--navy); color:#f3f2ec; border-radius:8px; padding:20px 24px;
+  font-family:'IBM Plex Mono',monospace; font-size:1.05rem; text-align:center; letter-spacing:.02em;
+}
+.formula-box small{display:block; margin-top:6px; font-family:'Sarabun',sans-serif; color:#aeb8d0; font-size:.78rem;}
+
+footer{text-align:center; padding:26px; color:var(--ink-soft); font-size:.82rem;}
+
+@media print{
+  .navbar, .no-print{display:none !important;}
+  .page{display:none !important;}
+  #report.page{display:block !important;}
+}
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 24 24" fill="none"><path d="M12 2v20M4 8l8-3 8 3M4 8l-2 6a4 4 0 008 0L8 8M20 8l-2 6a4 4 0 008 0l-2-6" stroke="#E8A33D" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    ตาชั่งคาดหวัง
+  </div>
+  <div class="tabs">
+    <button class="tab" data-page="home">Home</button>
+    <button class="tab" data-page="product">Product</button>
+    <button class="tab" data-page="sales">Sales Data</button>
+    <button class="tab" data-page="calculator">EV Calculator</button>
+    <button class="tab" data-page="analysis">Analysis</button>
+    <button class="tab" data-page="dashboard">Dashboard</button>
+    <button class="tab" data-page="simulation">Simulation</button>
+    <button class="tab" data-page="report">Report</button>
+  </div>
+</nav>
+
+<!-- ============ 1. HOME ============ -->
+<section id="home" class="page">
+  <div class="hero">
+    <div class="wrap">
+      <div>
+        <div class="hero-eyebrow">Expected Value Inventory Planner</div>
+        <h1>ตาชั่งคาดหวัง</h1>
+        <p>เครื่องมือคำนวณ <strong>ค่าคาดหวัง (Expected Value)</strong> เพื่อช่วยพ่อค้าแม่ค้ารายย่อยตัดสินใจว่า
+        "ควรเตรียมสินค้าปริมาณเท่าไหร่ต่อวัน" โดยใช้ข้อมูลความน่าจะเป็นของความต้องการลูกค้าจริง
+        แทนการเดาสุ่ม ลดของเหลือ ลดของขาด เพิ่มกำไรให้เต็มเม็ดเต็มหน่วย</p>
+        <div class="form-actions">
+          <button class="btn btn-primary" onclick="goTo('product')">เริ่มใช้งาน →</button>
+          <button class="btn btn-ghost" onclick="goTo('calculator')">ดูสูตรคำนวณ</button>
+        </div>
+      </div>
+      <div class="scale-wrap">
+        <svg width="260" height="230" viewBox="0 0 260 230" fill="none">
+          <line x1="130" y1="20" x2="130" y2="190" stroke="#4a577c" stroke-width="4"/>
+          <line x1="40" y1="55" x2="220" y2="55" stroke="#E8A33D" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="130" cy="55" r="7" fill="#E8A33D"/>
+          <line x1="40" y1="55" x2="40" y2="95" stroke="#8f9bbd" stroke-width="2"/>
+          <line x1="220" y1="55" x2="220" y2="95" stroke="#8f9bbd" stroke-width="2"/>
+          <path d="M14 95 a26 26 0 0052 0 Z" fill="#2F6F5E"/>
+          <path d="M194 95 a26 26 0 0052 0 Z" fill="#C1432E"/>
+          <rect x="95" y="190" width="70" height="14" rx="3" fill="#4a577c"/>
+          <rect x="112" y="185" width="36" height="10" rx="2" fill="#4a577c"/>
+          <text x="40" y="130" text-anchor="middle" fill="#c7cde0" font-family="IBM Plex Mono" font-size="11">กำไร</text>
+          <text x="220" y="130" text-anchor="middle" fill="#c7cde0" font-family="IBM Plex Mono" font-size="11">ของเหลือ</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="section-eyebrow">คำอธิบายระบบ</div>
+    <h2 class="section-title">วางแผนสต๊อกด้วยตัวเลข ไม่ใช่ความรู้สึก</h2>
+    <p class="section-sub">ระบบนี้รวบรวม 4 ขั้นตอนของการตัดสินใจเชิงธุรกิจไว้ในที่เดียว: บันทึกข้อมูลสินค้า
+    เก็บสถิติการขายจริง คำนวณค่าคาดหวังของแต่ละทางเลือก และสรุปคำแนะนำปริมาณที่ควรเตรียมในแต่ละวัน</p>
+
+    <div class="grid grid-3" style="margin-bottom:40px;">
+      <div class="card">
+        <h4 style="margin-top:0;">📦 บันทึกสินค้า</h4>
+        <p class="small-note" style="margin-top:0;">กำหนดต้นทุน ราคาขาย และปริมาณทางเลือกที่พิจารณาจะนำมาขายต่อวัน</p>
+      </div>
+      <div class="card">
+        <h4 style="margin-top:0;">📊 เก็บข้อมูลการขาย</h4>
+        <p class="small-note" style="margin-top:0;">บันทึกความต้องการของลูกค้าและยอดขายจริงในแต่ละวัน เพื่อสร้างความน่าจะเป็น</p>
+      </div>
+      <div class="card">
+        <h4 style="margin-top:0;">⚖️ คำนวณค่าคาดหวัง</h4>
+        <p class="small-note" style="margin-top:0;">ระบบคำนวณผลตอบแทนคาดหวังของแต่ละปริมาณ แล้วแนะนำทางเลือกที่ดีที่สุด</p>
+      </div>
+    </div>
+
+    <div class="section-eyebrow">หลักการทำงานของเว็บ</div>
+    <h2 class="section-title" style="margin-bottom:20px;">4 ขั้นตอนสู่ปริมาณที่เหมาะสม</h2>
+    <div class="card steps">
+      <div class="step">
+        <div class="step-num"></div>
+        <div><h4>เพิ่มสินค้าและกำหนดทางเลือก</h4><p>ระบุต้นทุนต่อหน่วย ราคาขายต่อหน่วย และปริมาณที่เป็นไปได้ที่จะนำมาขาย (เช่น 20, 40, 60, 80 ชิ้น)</p></div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div><h4>บันทึกข้อมูลการขายรายวัน</h4><p>กรอกจำนวนที่ลูกค้าต้องการจริง และจำนวนที่ขายได้จริงในแต่ละวัน ยิ่งมีข้อมูลมาก ความน่าจะเป็นยิ่งแม่นยำ</p></div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div><h4>คำนวณค่าคาดหวังของแต่ละทางเลือก</h4><p>ระบบสร้างตารางผลตอบแทน (Payoff) และคูณกับความน่าจะเป็นที่คำนวณจากข้อมูลจริง เพื่อหาค่าคาดหวัง E(x) ของแต่ละปริมาณ</p></div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div><h4>ดูคำแนะนำและจำลองสถานการณ์</h4><p>เลือกปริมาณที่ให้ค่าคาดหวังสูงสุด ทดลอง Simulation และสรุปเป็นรายงานพร้อมส่งออก PDF</p></div>
+      </div>
+    </div>
+
+    <div style="text-align:center; margin-top:36px;">
+      <button class="btn btn-jade" onclick="goTo('product')">เริ่มเพิ่มสินค้าแรกของคุณ →</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2. PRODUCT ============ -->
+<section id="product" class="page">
+  <div class="wrap">
+    <div class="section-eyebrow">Step 01</div>
+    <h2 class="section-title">สินค้า (Product)</h2>
+    <p class="section-sub">เพิ่มสินค้าที่ต้องการวางแผนปริมาณ พร้อมต้นทุน ราคาขาย และปริมาณทางเลือกที่พิจารณาจะนำมาขายต่อวัน</p>
+
+    <div class="grid grid-2" style="align-items:start;">
+      <div class="card">
+        <h4 style="margin-top:0;">เพิ่ม / แก้ไขสินค้า</h4>
+        <input type="hidden" id="prodEditId">
+        <div class="field">
+          <label>ชื่อสินค้า</label>
+          <input type="text" id="prodName" placeholder="เช่น ขนมปังไส้หมูหยอง">
+        </div>
+        <div class="grid grid-2">
+          <div class="field">
+            <label>ต้นทุนสินค้า (บาท/ชิ้น)</label>
+            <input type="number" id="prodCost" min="0" step="0.5" placeholder="18">
+          </div>
+          <div class="field">
+            <label>ราคาขาย (บาท/ชิ้น)</label>
+            <input type="number" id="prodPrice" min="0" step="0.5" placeholder="25">
+          </div>
+        </div>
+        <div class="field">
+          <label>จำนวนสินค้าที่เลือกนำมาขาย (ทางเลือก คั่นด้วยจุลภาค)</label>
+          <input type="text" id="prodOptions" placeholder="เช่น 20,40,60,80,100">
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-jade btn-sm" onclick="saveProduct()">บันทึกสินค้า</button>
+          <button class="btn btn-ghost btn-sm" style="color:var(--ink); border-color:var(--line);" onclick="resetProductForm()">ล้างฟอร์ม</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h4 style="margin-top:0;">รายการสินค้า</h4>
+        <div id="productListWrap"><div class="empty">ยังไม่มีสินค้า เริ่มเพิ่มสินค้าแรกของคุณทางซ้าย</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3. SALES DATA ============ -->
+<section id="sales" class="page">
+  <div class="wrap">
+    <div class="section-eyebrow">Step 02</div>
+    <h2 class="section-title">ข้อมูลการขาย (Sales Data)</h2>
+    <p class="section-sub">บันทึกวันที่ขาย จำนวนที่ลูกค้าต้องการ และจำนวนที่ขายได้จริง — ข้อมูลชุดนี้จะถูกใช้สร้างความน่าจะเป็นของความต้องการโดยอัตโนมัติ</p>
+
+    <div class="grid grid-2" style="align-items:start;">
+      <div class="card">
+        <h4 style="margin-top:0;">เพิ่มบันทึกการขาย</h4>
+        <div class="field">
+          <label>สินค้า</label>
+          <select id="saleProduct" class="select-product"></select>
+        </div>
+        <div class="grid grid-2">
+          <div class="field">
+            <label>วันที่ขาย</label>
+            <input type="date" id="saleDate">
+          </div>
+          <div class="field">
+            <label>จำนวนที่ลูกค้าต้องการ (ชิ้น)</label>
+            <input type="number" id="saleDemand" min="0" placeholder="45">
+          </div>
+        </div>
+        <div class="field">
+          <label>จำนวนที่ขายได้จริง (ชิ้น)</label>
+          <input type="number" id="saleSold" min="0" placeholder="40">
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-jade btn-sm" onclick="saveSale()">บันทึกข้อมูล</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h4 style="margin-top:0;">ประวัติการขาย</h4>
+        <div class="field" style="max-width:260px;">
+          <label>กรองตามสินค้า</label>
+          <select id="salesFilter" class="select-product" onchange="renderSalesTable()"></select>
+        </div>
+        <div id="salesTableWrap"><div class="empty">ยังไม่มีข้อมูลการขาย</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4. EV CALCULATOR ============ -->
+<section id="calculator" class="page">
+  <div class="wrap">
+    <div class="section-eyebrow">Step 03</div>
+    <h2 class="section-title">เครื่องคำนวณค่าคาดหวัง (Expected Value Calculator)</h2>
+    <p class="section-sub">เลือกสินค้าเพื่อสร้างตารางผลตอบแทน ความน่าจะเป็น และค่าคาดหวังของแต่ละปริมาณทางเลือกโดยอัตโนมัติ</p>
+
+    <div class="formula-box" style="margin-bottom:26px;">
+      E(x) = Σ [ Payoff(q, d) × P(d) ]
+      <small>Payoff(q, d) = ราคาขาย × min(q, d) − ต้นทุน × q &nbsp;|&nbsp; q = ปริมาณที่นำมาขาย, d = ปริมาณที่ลูกค้าต้องการ</small>
+    </div>
+
+    <div class="field" style="max-width:320px;">
+      <label>เลือกสินค้า</label>
+      <select id="calcProduct" class="select-product" onchange="renderCalculator()"></select>
+    </div>
+
+    <div id="calcContent"><div class="empty">เพิ่มสินค้าและข้อมูลการขายก่อน เพื่อเริ่มคำนวณ</div></div>
+  </div>
+</section>
+
+<!-- ============ 5. ANALYSIS ============ -->
+<section id="analysis" class="page">
+  <div class="wrap">
+    <div class="section-eyebrow">Step 04</div>
+    <h2 class="section-title">การวิเคราะห์ (Analysis)</h2>
+    <p class="section-sub">สรุปปริมาณสินค้าที่เหมาะสมที่สุด กำไรที่คาดว่าจะได้รับ และคำแนะนำสำหรับสินค้าทุกรายการ</p>
+    <div id="analysisContent"><div class="empty">ยังไม่มีข้อมูลเพียงพอสำหรับการวิเคราะห์</div></div>
+  </div>
+</section>
+
+<!-- ============ 6. DASHBOARD ============ -->
+<section id="dashboard" class="page">
+  <div class="wrap">
+    <div class="section-eyebrow">Overview</div>
+    <h2 class="section-title">แดชบอร์ด (Dashboard)</h2>
+    <p class="section-sub">ภาพรวมความต้องการ กำไร และการเปรียบเทียบปริมาณสินค้าทั้งหมด</p>
+
+    <div class="grid grid-2" style="margin-bottom:20px;">
+      <div class="card">
+        <h4 style="margin-top:0;">กราฟความต้องการสินค้า</h4>
+        <div class="chart-box"><canvas id="chartDemand"></canvas></div>
+      </div>
+      <div class="card">
+        <h4 style="margin-top:0;">กราฟกำไรรายวัน</h4>
+        <div class="chart-box"><canvas id="chartProfit"></canvas></div>
+      </div>
+    </div>
+    <div class="card">
+      <h4 style="margin-top:0;">เปรียบเทียบปริมาณ: ต้องการ vs ขายได้ vs แนะนำ</h4>
+      <div class="chart-box"><canvas id="chartCompare"></canvas></div>
+    </div>
+
+    <div class="card" style="margin-top:20px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+        <h4 style="margin:0;">กราฟค่าคาดหวังตามปริมาณ (ต่อสินค้า)</h4>
+        <select id="dashEvProduct" class="select-product" onchange="renderDashboardEVChart()" style="max-width:260px;"></select>
+      </div>
+      <div class="chart-box"><canvas id="chartDashEV"></canvas></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 7. SIMULATION ============ -->
+<section id="simulation" class="page">
+  <div class="wrap">
+    <div class="section-eyebrow">Try it</div>
+    <h2 class="section-title">การจำลองสถานการณ์ (Simulation)</h2>
+    <p class="section-sub">จำลองการขายหนึ่งวัน โดยสุ่มความต้องการของลูกค้าจากความน่าจะเป็นที่คำนวณได้จริง แล้วดูผลลัพธ์ทันที</p>
+
+    <div class="grid grid-2" style="align-items:start;">
+      <div class="card">
+        <h4 style="margin-top:0;">ตั้งค่าการจำลอง</h4>
+        <div class="field">
+          <label>สินค้า</label>
+          <select id="simProduct" class="select-product" onchange="fillSimOptions()"></select>
+        </div>
+        <div class="field">
+          <label>จำนวนที่จะนำมาขาย (ทดลอง)</label>
+          <select id="simQty"></select>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-jade btn-sm" onclick="runSimulation(1)">จำลอง 1 วัน</button>
+          <button class="btn btn-ghost btn-sm" style="color:var(--ink); border-color:var(--line);" onclick="runSimulation(30)">จำลอง 30 วัน (เฉลี่ย)</button>
+        </div>
+        <p class="small-note">การจำลองใช้ความน่าจะเป็นที่คำนวณจากข้อมูลการขายจริงของสินค้านั้น ๆ หากยังไม่มีข้อมูลเพียงพอ ระบบจะแจ้งเตือน</p>
+      </div>
+      <div class="card">
+        <h4 style="margin-top:0;">ผลการจำลอง</h4>
+        <div id="simResult"><div class="empty">ยังไม่ได้จำลอง กด “จำลอง 1 วัน” เพื่อเริ่ม</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 8. REPORT ============ -->
+<section id="report" class="page">
+  <div class="wrap">
+    <div class="section-eyebrow">Export</div>
+    <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:14px;">
+      <div>
+        <h2 class="section-title">รายงานสรุป (Report)</h2>
+        <p class="section-sub" style="margin-bottom:0;">สรุปข้อมูลสินค้า ตารางคำนวณ ผลลัพธ์ และกราฟทั้งหมดในหน้าเดียว พร้อมส่งออกเป็น PDF</p>
+      </div>
+      <button class="btn btn-primary no-print" onclick="exportPDF()">⬇ Export PDF</button>
+    </div>
+
+    <div id="reportBody" style="margin-top:26px;">
+      <div class="empty">เพิ่มข้อมูลสินค้าและการขายเพื่อสร้างรายงาน</div>
+    </div>
+  </div>
+</section>
+
+<footer>ตาชั่งคาดหวัง — เครื่องมือคำนวณค่าคาดหวังเพื่อวางแผนปริมาณสินค้า · ข้อมูลทั้งหมดถูกบันทึกไว้ในเบราว์เซอร์ของคุณ</footer>
+
+<script>
+/* ===================== STATE ===================== */
+let state = { products: [], sales: [] };
+let charts = {};
+
+async function loadState(){
+  try{
+    const r = await window.storage.get('ev-app-state', false);
+    if(r && r.value) state = JSON.parse(r.value);
+  }catch(e){ /* no saved state yet */ }
+  renderAll();
+}
+async function saveState(){
+  try{ await window.storage.set('ev-app-state', JSON.stringify(state), false); }
+  catch(e){ console.error('save failed', e); }
+}
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function money(n){ return (Math.round(n*100)/100).toLocaleString('th-TH',{minimumFractionDigits:0, maximumFractionDigits:2}); }
+
+/* ===================== NAV ===================== */
+document.querySelectorAll('.tab').forEach(btn=>{
+  btn.addEventListener('click', ()=>goTo(btn.dataset.page));
+});
+function goTo(pageId){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById(pageId).classList.add('active');
+  document.querySelector('.tab[data-page="'+pageId+'"]').classList.add('active');
+  window.scrollTo({top:0, behavior:'smooth'});
+  if(pageId==='calculator') renderCalculator();
+  if(pageId==='analysis') renderAnalysis();
+  if(pageId==='dashboard') renderDashboard();
+  if(pageId==='simulation') fillSimOptions();
+  if(pageId==='report') renderReport();
+}
+
+/* ===================== PRODUCT ===================== */
+function resetProductForm(){
+  document.getElementById('prodEditId').value='';
+  document.getElementById('prodName').value='';
+  document.getElementById('prodCost').value='';
+  document.getElementById('prodPrice').value='';
+  document.getElementById('prodOptions').value='';
+}
+function saveProduct(){
+  const name = document.getElementById('prodName').value.trim();
+  const cost = parseFloat(document.getElementById('prodCost').value);
+  const price = parseFloat(document.getElementById('prodPrice').value);
+  const optsRaw = document.getElementById('prodOptions').value.trim();
+  const editId = document.getElementById('prodEditId').value;
+  if(!name || isNaN(cost) || isNaN(price) || !optsRaw){
+    alert('กรุณากรอกข้อมูลให้ครบถ้วน: ชื่อสินค้า ต้นทุน ราคาขาย และปริมาณทางเลือก'); return;
+  }
+  const options = optsRaw.split(',').map(s=>parseInt(s.trim())).filter(n=>!isNaN(n) && n>=0)
+    .sort((a,b)=>a-b);
+  if(options.length===0){ alert('กรุณากรอกปริมาณทางเลือกอย่างน้อย 1 ค่า'); return; }
+
+  if(editId){
+    const p = state.products.find(p=>p.id===editId);
+    Object.assign(p,{name,cost,price,options});
+  } else {
+    state.products.push({id:uid(), name, cost, price, options});
+  }
+  resetProductForm();
+  saveState();
+  renderAll();
+}
+function editProduct(id){
+  const p = state.products.find(p=>p.id===id); if(!p) return;
+  document.getElementById('prodEditId').value = p.id;
+  document.getElementById('prodName').value = p.name;
+  document.getElementById('prodCost').value = p.cost;
+  document.getElementById('prodPrice').value = p.price;
+  document.getElementById('prodOptions').value = p.options.join(',');
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+function deleteProduct(id){
+  if(!confirm('ลบสินค้านี้และข้อมูลการขายที่เกี่ยวข้องทั้งหมด?')) return;
+  state.products = state.products.filter(p=>p.id!==id);
+  state.sales = state.sales.filter(s=>s.productId!==id);
+  saveState();
+  renderAll();
+}
+function renderProductList(){
+  const wrap = document.getElementById('productListWrap');
+  if(state.products.length===0){ wrap.innerHTML = '<div class="empty">ยังไม่มีสินค้า เริ่มเพิ่มสินค้าแรกของคุณทางซ้าย</div>'; return; }
+  let html = '<div class="table-wrap"><table><thead><tr><th>สินค้า</th><th>ต้นทุน</th><th>ราคาขาย</th><th>กำไร/หน่วย</th><th>ทางเลือกปริมาณ</th><th></th></tr></thead><tbody>';
+  state.products.forEach(p=>{
+    html += `<tr>
+      <td style="text-align:left; font-weight:600;">${p.name}</td>
+      <td class="num">฿${money(p.cost)}</td>
+      <td class="num">฿${money(p.price)}</td>
+      <td class="num pos">฿${money(p.price-p.cost)}</td>
+      <td class="num">${p.options.join(', ')}</td>
+      <td><button class="icon-btn" onclick="editProduct('${p.id}')">แก้ไข</button> &nbsp;
+          <button class="icon-btn" onclick="deleteProduct('${p.id}')">ลบ</button></td>
+    </tr>`;
+  });
+  html += '</tbody></table></div>';
+  wrap.innerHTML = html;
+}
+function fillProductSelects(){
+  const selects = ['saleProduct','salesFilter','calcProduct','simProduct','dashEvProduct'];
+  selects.forEach(id=>{
+    const sel = document.getElementById(id);
+    const current = sel.value;
+    let opts = state.products.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
+    if(id==='salesFilter') opts = `<option value="">ทั้งหมด</option>` + opts;
+    sel.innerHTML = opts || '<option value="">— ยังไม่มีสินค้า —</option>';
+    if([...sel.options].some(o=>o.value===current)) sel.value = current;
+  });
+}
+
+/* ===================== SALES DATA ===================== */
+function saveSale(){
+  const productId = document.getElementById('saleProduct').value;
+  const date = document.getElementById('saleDate').value;
+  const demand = parseInt(document.getElementById('saleDemand').value);
+  const sold = parseInt(document.getElementById('saleSold').value);
+  if(!productId){ alert('กรุณาเพิ่มสินค้าก่อนบันทึกข้อมูลการขาย'); return; }
+  if(!date || isNaN(demand) || isNaN(sold)){ alert('กรุณากรอกวันที่ ความต้องการ และยอดขายให้ครบ'); return; }
+  state.sales.push({id:uid(), productId, date, demand, sold});
+  document.getElementById('saleDemand').value='';
+  document.getElementById('saleSold').value='';
+  saveState();
+  renderAll();
+}
+function deleteSale(id){
+  state.sales = state.sales.filter(s=>s.id!==id);
+  saveState(); renderAll();
+}
+function renderSalesTable(){
+  const filter = document.getElementById('salesFilter').value;
+  const wrap = document.getElementById('salesTableWrap');
+  let rows = state.sales.slice().sort((a,b)=>a.date<b.date?1:-1);
+  if(filter) rows = rows.filter(s=>s.productId===filter);
+  if(rows.length===0){ wrap.innerHTML = '<div class="empty">ยังไม่มีข้อมูลการขาย</div>'; return; }
+  let html = '<div class="table-wrap"><table><thead><tr><th>วันที่</th><th>สินค้า</th><th>ลูกค้าต้องการ</th><th>ขายได้</th><th>ส่วนต่าง</th><th></th></tr></thead><tbody>';
+  rows.forEach(s=>{
+    const p = state.products.find(p=>p.id===s.productId);
+    const diff = s.demand - s.sold;
+    html += `<tr>
+      <td>${s.date}</td>
+      <td style="text-align:left;">${p?p.name:'—'}</td>
+      <td class="num">${s.demand}</td>
+      <td class="num">${s.sold}</td>
+      <td class="num ${diff>0?'neg':'pos'}">${diff>0?'ขาด '+diff:'พอ/เหลือ'}</td>
+      <td><button class="icon-btn" onclick="deleteSale('${s.id}')">ลบ</button></td>
+    </tr>`;
+  });
+  html += '</tbody></table></div>';
+  wrap.innerHTML = html;
+}
+
+/* ===================== PROBABILITY + EV ENGINE ===================== */
+function getDemandDistribution(productId){
+  const rows = state.sales.filter(s=>s.productId===productId);
+  if(rows.length===0) return null;
+  const freq = {};
+  rows.forEach(s=>{ freq[s.demand] = (freq[s.demand]||0)+1; });
+  const total = rows.length;
+  const demandValues = Object.keys(freq).map(Number).sort((a,b)=>a-b);
+  return demandValues.map(d=>({demand:d, count:freq[d], prob: freq[d]/total}));
+}
+function payoff(product, qty, demand){
+  return product.price * Math.min(qty, demand) - product.cost * qty;
+}
+function evTable(product){
+  const dist = getDemandDistribution(product.id);
+  if(!dist) return null;
+  const rows = product.options.map(qty=>{
+    const cells = dist.map(d=>payoff(product, qty, d.demand));
+    const ev = cells.reduce((sum,c,i)=>sum + c*dist[i].prob, 0);
+    return {qty, cells, ev};
+  });
+  const bestEV = Math.max(...rows.map(r=>r.ev));
+  return {dist, rows, bestEV};
+}
+
+/* ===================== CALCULATOR PAGE ===================== */
+function renderCalculator(){
+  const sel = document.getElementById('calcProduct');
+  const productId = sel.value;
+  const content = document.getElementById('calcContent');
+  if(state.products.length===0){ content.innerHTML = '<div class="empty">เพิ่มสินค้าก่อน ที่แท็บ Product</div>'; return; }
+  const product = state.products.find(p=>p.id===productId) || state.products[0];
+  sel.value = product.id;
+  const t = evTable(product);
+  if(!t){
+    content.innerHTML = `<div class="empty">ยังไม่มีข้อมูลการขายของ “${product.name}” เพิ่มข้อมูลที่แท็บ Sales Data เพื่อคำนวณความน่าจะเป็น</div>`;
+    return;
+  }
+  let html = `<div class="card" style="margin-bottom:18px;">
+    <h4 style="margin-top:0;">ความน่าจะเป็นของความต้องการ — ${product.name}</h4>
+    <div class="table-wrap"><table><thead><tr><th>ความต้องการ (d)</th>${t.dist.map(d=>`<th>${d.demand}</th>`).join('')}</tr></thead>
+    <tbody><tr><td style="text-align:left; font-weight:600;">ความน่าจะเป็น P(d)</td>${t.dist.map(d=>`<td class="num">${d.prob.toFixed(2)}</td>`).join('')}</tr></tbody></table></div>
+  </div>`;
+
+  html += `<div class="card" style="margin-bottom:18px;">
+    <h4 style="margin-top:0;">ตารางผลตอบแทน (Payoff) — บาท</h4>
+    <div class="table-wrap"><table><thead><tr><th>ปริมาณ \\ ความต้องการ</th>${t.dist.map(d=>`<th>d=${d.demand}</th>`).join('')}<th>ค่าคาดหวัง E(x)</th></tr></thead><tbody>`;
+  t.rows.forEach(r=>{
+    const isBest = r.ev===t.bestEV;
+    html += `<tr class="${isBest?'best':''}"><td style="font-weight:600;">${r.qty}</td>` +
+      r.cells.map(c=>`<td class="num ${c<0?'neg':'pos'}">${money(c)}</td>`).join('') +
+      `<td class="num" style="font-weight:700;">${money(r.ev)}</td></tr>`;
+  });
+  html += `</tbody></table></div>
+    <p class="small-note">แถวที่ไฮไลต์คือปริมาณที่ให้ค่าคาดหวัง (ผลตอบแทนเฉลี่ยที่คาดว่าจะได้) สูงสุด</p>
+  </div>`;
+
+  const best = t.rows.find(r=>r.ev===t.bestEV);
+  html += `<div class="tag-row">
+    <div class="tag marigold"><div class="tag-label">ปริมาณแนะนำ</div><div class="tag-value">${best.qty} ชิ้น</div></div>
+    <div class="tag jade"><div class="tag-label">ผลตอบแทนคาดหวัง</div><div class="tag-value">฿${money(best.ev)}</div></div>
+  </div>`;
+  content.innerHTML = html;
+}
+
+/* ===================== ANALYSIS PAGE ===================== */
+function renderAnalysis(){
+  const content = document.getElementById('analysisContent');
+  if(state.products.length===0){ content.innerHTML = '<div class="empty">ยังไม่มีสินค้าให้วิเคราะห์</div>'; return; }
+  let anyData=false;
+  let html = '<div class="grid grid-2">';
+  state.products.forEach(p=>{
+    const t = evTable(p);
+    html += '<div class="card">';
+    html += `<h4 style="margin-top:0;">${p.name}</h4>`;
+    if(!t){
+      html += '<p class="small-note">ยังไม่มีข้อมูลการขายเพียงพอสำหรับวิเคราะห์</p>';
+    } else {
+      anyData=true;
+      const best = t.rows.find(r=>r.ev===t.bestEV);
+      html += `<div class="tag-row" style="margin-bottom:14px;">
+        <div class="tag marigold"><div class="tag-label">ปริมาณที่เหมาะสมที่สุด</div><div class="tag-value">${best.qty}</div></div>
+        <div class="tag jade"><div class="tag-label">กำไรคาดหวัง/วัน</div><div class="tag-value">฿${money(best.ev)}</div></div>
+      </div>`;
+      const worst = t.rows.reduce((a,b)=>a.ev<b.ev?a:b);
+      const gap = best.ev - worst.ev;
+      html += `<p class="small-note" style="margin:0;">คำแนะนำ: เตรียม <strong>${p.name}</strong> วันละ <strong>${best.qty} ชิ้น</strong>
+        ซึ่งให้ผลตอบแทนคาดหวังสูงกว่าทางเลือกที่แย่ที่สุด (${worst.qty} ชิ้น) อยู่ ฿${money(gap)} ต่อวัน
+        เทียบเป็นประมาณ ฿${money(gap*30)} ต่อเดือน</p>`;
+    }
+    html += '</div>';
+  });
+  html += '</div>';
+  if(!anyData) html += '<p class="small-note" style="margin-top:16px;">เพิ่มข้อมูลการขายในแท็บ Sales Data เพื่อให้การวิเคราะห์แม่นยำขึ้น</p>';
+  content.innerHTML = html;
+}
+
+/* ===================== DASHBOARD ===================== */
+function destroyChart(key){ if(charts[key]){ charts[key].destroy(); delete charts[key]; } }
+function renderDashboard(){
+  ['chartDemand','chartProfit','chartCompare'].forEach(destroyChart);
+  fillProductSelects();
+  if(state.products.length===0 || typeof Chart==='undefined') return;
+
+  // demand chart: average demand per product
+  const demandLabels = state.products.map(p=>p.name);
+  const demandData = state.products.map(p=>{
+    const rows = state.sales.filter(s=>s.productId===p.id);
+    if(rows.length===0) return 0;
+    return rows.reduce((a,s)=>a+s.demand,0)/rows.length;
+  });
+  charts.chartDemand = new Chart(document.getElementById('chartDemand'), {
+    type:'bar',
+    data:{labels:demandLabels, datasets:[{label:'ความต้องการเฉลี่ย/วัน', data:demandData, backgroundColor:'#E8A33D'}]},
+    options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}}
+  });
+
+  // profit chart: total profit per date across all products (based on actual sold vs demand using product price/cost)
+  const dateMap = {};
+  state.sales.forEach(s=>{
+    const p = state.products.find(p=>p.id===s.productId); if(!p) return;
+    const qtyUsed = s.sold; // approx actual profit from real sale
+    const profit = p.price*s.sold - p.cost*s.sold; // realized margin on units actually moved
+    dateMap[s.date] = (dateMap[s.date]||0) + profit;
+  });
+  const dates = Object.keys(dateMap).sort();
+  charts.chartProfit = new Chart(document.getElementById('chartProfit'), {
+    type:'line',
+    data:{labels:dates, datasets:[{label:'กำไรรวม (บาท)', data:dates.map(d=>dateMap[d]), borderColor:'#2F6F5E', backgroundColor:'rgba(47,111,94,.15)', fill:true, tension:.3}]},
+    options:{responsive:true, maintainAspectRatio:false}
+  });
+
+  // compare chart: avg demand vs avg sold vs recommended qty
+  const soldData = state.products.map(p=>{
+    const rows = state.sales.filter(s=>s.productId===p.id);
+    if(rows.length===0) return 0;
+    return rows.reduce((a,s)=>a+s.sold,0)/rows.length;
+  });
+  const recData = state.products.map(p=>{
+    const t = evTable(p);
+    return t ? t.rows.find(r=>r.ev===t.bestEV).qty : 0;
+  });
+  charts.chartCompare = new Chart(document.getElementById('chartCompare'), {
+    type:'bar',
+    data:{labels:demandLabels, datasets:[
+      {label:'ความต้องการเฉลี่ย', data:demandData, backgroundColor:'#C1432E'},
+      {label:'ขายได้เฉลี่ย', data:soldData, backgroundColor:'#8fa3c7'},
+      {label:'ปริมาณแนะนำ', data:recData, backgroundColor:'#2F6F5E'}
+    ]},
+    options:{responsive:true, maintainAspectRatio:false}
+  });
+
+  renderDashboardEVChart();
+}
+
+function renderDashboardEVChart(){
+  destroyChart('chartDashEV');
+  const sel = document.getElementById('dashEvProduct');
+  if(!sel || state.products.length===0) return;
+  const productId = sel.value || state.products[0].id;
+  sel.value = productId;
+  const product = state.products.find(p=>p.id===productId);
+  if(!product || typeof Chart==='undefined') return;
+  const t = evTable(product);
+  const box = document.getElementById('chartDashEV').closest('.chart-box');
+  if(!t){
+    box.innerHTML = `<div class="empty">ยังไม่มีข้อมูลการขายของ “${product.name}” เพิ่มข้อมูลที่แท็บ Sales Data ก่อน</div>`;
+    return;
+  }
+  if(!document.getElementById('chartDashEV')){
+    box.innerHTML = '<canvas id="chartDashEV"></canvas>';
+  }
+  const labels = t.rows.map(r=>r.qty+' ชิ้น');
+  const evValues = t.rows.map(r=>r.ev);
+  const colors = t.rows.map(r=> r.ev===t.bestEV ? '#E8A33D' : (r.ev<0 ? '#C1432E' : '#2F6F5E'));
+  charts.chartDashEV = new Chart(document.getElementById('chartDashEV'), {
+    type:'bar',
+    data:{ labels, datasets:[{ label:'ค่าคาดหวัง E(x) (บาท)', data:evValues, backgroundColor:colors, borderRadius:4 }] },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false},
+        tooltip:{ callbacks:{ label:(ctx)=> 'E(x) = ฿'+money(ctx.parsed.y) } } },
+      scales:{ y:{ title:{display:true, text:'บาท'} }, x:{ title:{display:true, text:'ปริมาณที่นำมาขาย'} } }
+    }
+  });
+}
+
+/* ===================== SIMULATION ===================== */
+function fillSimOptions(){
+  const productId = document.getElementById('simProduct').value;
+  const product = state.products.find(p=>p.id===productId);
+  const qtySel = document.getElementById('simQty');
+  if(!product){ qtySel.innerHTML=''; return; }
+  qtySel.innerHTML = product.options.map(o=>`<option value="${o}">${o} ชิ้น</option>`).join('');
+}
+function sampleDemand(dist){
+  const r = Math.random();
+  let cum = 0;
+  for(const d of dist){ cum += d.prob; if(r<=cum) return d.demand; }
+  return dist[dist.length-1].demand;
+}
+function runSimulation(days){
+  const productId = document.getElementById('simProduct').value;
+  const qty = parseInt(document.getElementById('simQty').value);
+  const product = state.products.find(p=>p.id===productId);
+  const resultBox = document.getElementById('simResult');
+  if(!product){ resultBox.innerHTML = '<div class="empty">เพิ่มสินค้าก่อนเริ่มจำลอง</div>'; return; }
+  const dist = getDemandDistribution(product.id);
+  if(!dist){ resultBox.innerHTML = '<div class="empty">ยังไม่มีข้อมูลการขายของสินค้านี้ ระบบไม่สามารถสุ่มความต้องการได้</div>'; return; }
+
+  if(days===1){
+    const demand = sampleDemand(dist);
+    const sold = Math.min(qty, demand);
+    const leftover = Math.max(qty-demand,0);
+    const profit = product.price*sold - product.cost*qty;
+    resultBox.innerHTML = `<div class="tag-row" style="margin-bottom:16px;">
+      <div class="tag"><div class="tag-label">ลูกค้าต้องการ</div><div class="tag-value">${demand}</div></div>
+      <div class="tag jade"><div class="tag-label">ขายได้</div><div class="tag-value">${sold}</div></div>
+      <div class="tag chili"><div class="tag-label">เหลือสินค้า</div><div class="tag-value">${leftover}</div></div>
+      <div class="tag marigold"><div class="tag-label">${profit>=0?'กำไร':'ขาดทุน'}</div><div class="tag-value">฿${money(Math.abs(profit))}</div></div>
+    </div>
+    <p class="small-note">จำลองจากปริมาณที่นำมาขาย ${qty} ชิ้น โดยสุ่มความต้องการตามความน่าจะเป็นจริงของ “${product.name}”</p>`;
+  } else {
+    let totalDemand=0, totalSold=0, totalLeftover=0, totalProfit=0;
+    for(let i=0;i<days;i++){
+      const demand = sampleDemand(dist);
+      const sold = Math.min(qty, demand);
+      totalDemand+=demand; totalSold+=sold; totalLeftover+=Math.max(qty-demand,0);
+      totalProfit += product.price*sold - product.cost*qty;
+    }
+    resultBox.innerHTML = `<div class="tag-row" style="margin-bottom:16px;">
+      <div class="tag"><div class="tag-label">ต้องการเฉลี่ย/วัน</div><div class="tag-value">${(totalDemand/days).toFixed(1)}</div></div>
+      <div class="tag jade"><div class="tag-label">ขายได้เฉลี่ย/วัน</div><div class="tag-value">${(totalSold/days).toFixed(1)}</div></div>
+      <div class="tag chili"><div class="tag-label">เหลือเฉลี่ย/วัน</div><div class="tag-value">${(totalLeftover/days).toFixed(1)}</div></div>
+      <div class="tag marigold"><div class="tag-label">กำไรรวม ${days} วัน</div><div class="tag-value">฿${money(totalProfit)}</div></div>
+    </div>
+    <p class="small-note">ค่าเฉลี่ยกำไรต่อวันจากการจำลอง ${days} วัน อยู่ที่ ฿${money(totalProfit/days)}</p>`;
+  }
+}
+
+/* ===================== REPORT ===================== */
+function renderReport(){
+  const body = document.getElementById('reportBody');
+  if(state.products.length===0){ body.innerHTML = '<div class="empty">เพิ่มข้อมูลสินค้าและการขายเพื่อสร้างรายงาน</div>'; return; }
+  let html = '<div class="card" style="margin-bottom:18px;"><h4 style="margin-top:0;">สรุปข้อมูล</h4><div class="tag-row">';
+  html += `<div class="tag"><div class="tag-label">จำนวนสินค้า</div><div class="tag-value">${state.products.length}</div></div>`;
+  html += `<div class="tag jade"><div class="tag-label">บันทึกการขาย</div><div class="tag-value">${state.sales.length}</div></div>`;
+  const totalBest = state.products.reduce((sum,p)=>{ const t=evTable(p); return sum + (t? t.bestEV:0); },0);
+  html += `<div class="tag marigold"><div class="tag-label">กำไรคาดหวังรวม/วัน</div><div class="tag-value">฿${money(totalBest)}</div></div>`;
+  html += '</div></div>';
+
+  state.products.forEach(p=>{
+    const t = evTable(p);
+    html += `<div class="card" style="margin-bottom:18px;"><h4 style="margin-top:0;">${p.name}</h4>`;
+    html += `<p class="small-note" style="margin-top:0;">ต้นทุน ฿${money(p.cost)} · ราคาขาย ฿${money(p.price)} · กำไร/หน่วย ฿${money(p.price-p.cost)}</p>`;
+    if(!t){
+      html += '<p class="small-note">ยังไม่มีข้อมูลการขายเพียงพอ</p>';
+    } else {
+      const best = t.rows.find(r=>r.ev===t.bestEV);
+      html += `<div class="table-wrap" style="margin-bottom:10px;"><table><thead><tr><th>ปริมาณ</th><th>ค่าคาดหวัง E(x)</th></tr></thead><tbody>`;
+      t.rows.forEach(r=>{
+        html += `<tr class="${r.ev===t.bestEV?'best':''}"><td>${r.qty}</td><td class="num">฿${money(r.ev)}</td></tr>`;
+      });
+      html += `</tbody></table></div>`;
+      html += `<p style="margin:0;"><span class="pill">ผลลัพธ์</span> &nbsp;ปริมาณแนะนำ <strong>${best.qty} ชิ้น/วัน</strong> ให้ผลตอบแทนคาดหวัง <strong>฿${money(best.ev)}</strong> ต่อวัน</p>`;
+    }
+    html += '</div>';
+  });
+
+  html += `<div class="card"><h4 style="margin-top:0;">กราฟเปรียบเทียบ</h4><div class="chart-box" style="height:260px;"><canvas id="chartReport"></canvas></div></div>`;
+  body.innerHTML = html;
+
+  destroyChart('chartReport');
+  if(typeof Chart!=='undefined'){
+    const labels = state.products.map(p=>p.name);
+    const recData = state.products.map(p=>{ const t=evTable(p); return t? t.rows.find(r=>r.ev===t.bestEV).qty : 0; });
+    const evData = state.products.map(p=>{ const t=evTable(p); return t? t.bestEV : 0; });
+    charts.chartReport = new Chart(document.getElementById('chartReport'), {
+      type:'bar',
+      data:{labels, datasets:[
+        {label:'ปริมาณแนะนำ (ชิ้น)', data:recData, backgroundColor:'#2F6F5E', yAxisID:'y'},
+        {label:'กำไรคาดหวัง (บาท)', data:evData, backgroundColor:'#E8A33D', yAxisID:'y1'}
+      ]},
+      options:{responsive:true, maintainAspectRatio:false,
+        scales:{ y:{position:'left', title:{display:true,text:'ชิ้น'}}, y1:{position:'right', title:{display:true,text:'บาท'}, grid:{drawOnChartArea:false}} } }
+    });
+  }
+}
+async function exportPDF(){
+  const el = document.getElementById('reportBody');
+  const btn = event.target;
+  const originalText = btn.textContent;
+  btn.textContent = 'กำลังสร้าง PDF...'; btn.disabled = true;
+  try{
+    const canvas = await html2canvas(el, {scale:2, backgroundColor:'#FBF7EE'});
+    const imgData = canvas.toDataURL('image/png');
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF('p','pt','a4');
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const imgWidth = pageWidth - 40;
+    const imgHeight = canvas.height * imgWidth / canvas.width;
+    let heightLeft = imgHeight, position = 20;
+    pdf.addImage(imgData,'PNG',20,position,imgWidth,imgHeight);
+    heightLeft -= (pageHeight-40);
+    while(heightLeft > 0){
+      position = heightLeft - imgHeight + 20;
+      pdf.addPage();
+      pdf.addImage(imgData,'PNG',20,position,imgWidth,imgHeight);
+      heightLeft -= (pageHeight-40);
+    }
+    pdf.save('expected-value-report.pdf');
+  }catch(e){
+    alert('ไม่สามารถสร้าง PDF ได้ กรุณาลองใหม่อีกครั้ง');
+    console.error(e);
+  }finally{
+    btn.textContent = originalText; btn.disabled = false;
+  }
+}
+
+/* ===================== INIT ===================== */
+function renderAll(){
+  renderProductList();
+  fillProductSelects();
+  renderSalesTable();
+  if(document.getElementById('calculator').classList.contains('active')) renderCalculator();
+  if(document.getElementById('analysis').classList.contains('active')) renderAnalysis();
+  if(document.getElementById('dashboard').classList.contains('active')) renderDashboard();
+  if(document.getElementById('report').classList.contains('active')) renderReport();
+}
+document.getElementById('saleDate').valueAsDate = new Date();
+goTo('home');
+loadState();
+</script>
+</body>
+</html>
